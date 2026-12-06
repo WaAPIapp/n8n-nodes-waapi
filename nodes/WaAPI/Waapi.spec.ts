@@ -69,6 +69,30 @@ describe('WaAPI node', () => {
 			}
 		}
 	});
+
+	// A refused action answers HTTP 200 with the refusal inside `data`: `status`,
+	// `message`, `explanation` and, when an error caused it, `errorClass` (which
+	// says "internal error" apart from "the messaging platform said no"). The node
+	// is declarative, so a workflow sees exactly the body the API sent -- as long
+	// as no operation post-processes it. One `postReceive` that keeps only some
+	// fields would silently drop that distinction, and the spec cannot catch it:
+	// response schemas never become properties.
+	it('hands every response to the workflow unfiltered', () => {
+		const transforming: string[] = [];
+		const walk = (node: unknown, path: string): void => {
+			if (Array.isArray(node)) {
+				node.forEach((child, i) => walk(child, `${path}[${i}]`));
+				return;
+			}
+			if (node === null || typeof node !== 'object') return;
+			const routing = (node as { routing?: { output?: unknown } }).routing;
+			if (routing?.output !== undefined) transforming.push(path);
+			for (const [key, child] of Object.entries(node)) walk(child, `${path}.${key}`);
+		};
+		walk(properties, 'properties');
+
+		expect(transforming).toEqual([]);
+	});
 });
 
 // n8n does not import whatever a node file exports. It derives the export name

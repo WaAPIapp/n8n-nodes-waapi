@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "WaAPI API",
-        "description": "WaAPI is a simple API gateway for sending messages.\n\n## Response envelopes\n\nEvery `/instances/{id}/client/action/*` call answers with two status fields:\n\n| Field | Answers |\n|---|---|\n| `status` | Did the request reach the instance? |\n| `data.status` | Did the instance carry the action out? **This is the authoritative one.** |\n\n```json\n{\n  \"status\": \"success\",\n  \"links\": { \"self\": \"https://waapi.app/api/v1/instances/123/client/action/send-message\" },\n  \"data\": {\n    \"status\": \"success\",\n    \"instanceId\": \"123\",\n    \"data\": { }\n  }\n}\n```\n\nA malformed input is **not** an HTTP error. It comes back as HTTP 200 with\n`status: success` and `data.status: error`, and nothing was sent:\n\n```json\n{\n  \"status\": \"success\",\n  \"data\": { \"status\": \"error\", \"message\": \"incorrect chatId format.\", \"explanation\": \"…\" }\n}\n```\n\nCheck `data.status` before treating any action as done.\n\n## Chat and contact IDs\n\n| Form | Addresses |\n|---|---|\n| `<number>@c.us` | a contact by phone number — country code and number, digits only (`491729682587@c.us`) |\n| `<lid>@lid` | the same contact by its Linked ID (LID), an identifier that does not reveal the phone number |\n| `<id>@g.us` | a group |\n| `<id>@newsletter` | a channel |\n\nIncoming messages and events can carry a contact's `@lid` form in `from`, `author` and participant lists —\nalso for contacts you know by phone number. Both forms address the same one-to-one chat: replying to the\n`from` you received reaches that person, whether it ends in `@c.us` or `@lid`. To map one form to the\nother, call `get-lid`; it resolves in both directions. Every `chatId`, `contactId` and `participant`\nparameter accepts the `@lid` form.",
+        "description": "WaAPI is a simple API gateway for sending messages.\n\n## Response envelopes\n\nEvery `/instances/{id}/client/action/*` call answers with two status fields:\n\n| Field | Answers |\n|---|---|\n| `status` | Did the request reach the instance? |\n| `data.status` | Did the instance carry the action out? **This is the authoritative one.** |\n\n```json\n{\n  \"status\": \"success\",\n  \"links\": { \"self\": \"https://waapi.app/api/v1/instances/123/client/action/send-message\" },\n  \"data\": {\n    \"status\": \"success\",\n    \"instanceId\": \"123\",\n    \"data\": { }\n  }\n}\n```\n\nA malformed input is **not** an HTTP error. It comes back as HTTP 200 with\n`status: success` and `data.status: error`, and nothing was sent:\n\n```json\n{\n  \"status\": \"success\",\n  \"data\": { \"status\": \"error\", \"message\": \"incorrect chatId format.\", \"explanation\": \"…\" }\n}\n```\n\nCheck `data.status` before treating any action as done.\n\n## Billing notice\n\nWhile a payment for your subscription is open, every answer to an action on one of your instances\n(`/instances/{id}/client/action/*`) carries the response header `X-WaAPI-Billing-Notice`: one sentence with the amount,\nthe date and the page to pay on. Requests that reach no instance (401, 404, 429) do not. The body stays as it is, the action runs as usual, and the header is gone once the payment has arrived. Show it to whoever pays.\n\n```\nX-WaAPI-Billing-Notice: Your payment of USD 20.00 failed. Update your payment method before 2026-12-24, or your subscription ends and its instances are deleted. https://waapi.app/account/subscription\n```\n\n## Chat and contact IDs\n\n| Form | Addresses |\n|---|---|\n| `<number>@c.us` | a contact by phone number — country code and number, digits only (`491729682587@c.us`) |\n| `<lid>@lid` | the same contact by its Linked ID (LID), an identifier that does not reveal the phone number |\n| `<id>@g.us` | a group |\n| `<id>@newsletter` | a channel |\n\nIncoming messages and events can carry a contact's `@lid` form in `from`, `author` and participant lists —\nalso for contacts you know by phone number. Both forms address the same one-to-one chat: replying to the\n`from` you received reaches that person, whether it ends in `@c.us` or `@lid`. To map one form to the\nother, call `get-lid`; it resolves in both directions. Every `chatId`, `contactId` and `participant`\nparameter accepts the `@lid` form.",
         "version": "v1.7.0"
     },
     "servers": [
@@ -1468,7 +1468,7 @@
                                 "properties": {
                                     "chatId": {
                                         "$ref": "#/components/schemas/chatId",
-                                        "description": "Chat ID: `<number>@c.us` or `<lid>@lid` for a contact (both address the same chat), `<id>@g.us` for a group."
+                                        "description": "Chat ID: `<number>@c.us` or `<lid>@lid` for a contact (both address the same chat), `<id>@g.us` for a group, `<id>@newsletter` for a channel you own or administer (its `id._serialized` from get-channels). Replies (`replyToMessageId`) are not supported in a channel."
                                     },
                                     "message": {
                                         "type": "string",
@@ -1511,6 +1511,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Message sent successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1673,7 +1678,7 @@
                         }
                     }
                 ],
-                "description": "Send a media file to a chat. Provide either `mediaUrl` (a publicly accessible URL) or `mediaBase64` (base64-encoded file content with `mediaName`), but not both.\n\nThe chatId format varies depending on the chat type:\n- Individual chat: {phone_number}@c.us (e.g. 123456789@c.us)\n- Group chat: {group_id}@g.us (e.g. 123456789-123456789@g.us)\n- Channel/Newsletter: {channel_id}@newsletter (e.g. 123456789@newsletter)\n\nSupported media types:\n- Images: jpg, jpeg, png, gif\n- Videos: mp4, 3gp, mov\n- Audio: mp3, wav, ogg, m4a\n- Documents: pdf, doc, docx, txt, xlsx, etc",
+                "description": "Send a media file to a chat. Provide either `mediaUrl` (a publicly accessible URL) or `mediaBase64` (base64-encoded file content with `mediaName`), but not both.\n\nThe chatId format varies depending on the chat type:\n- Individual chat: {phone_number}@c.us (e.g. 123456789@c.us)\n- Group chat: {group_id}@g.us (e.g. 123456789-123456789@g.us)\n- Channel/Newsletter: {channel_id}@newsletter (e.g. 123456789@newsletter)\n\nSupported media types:\n- Images: jpg, jpeg, png, gif (sent as a still picture; for a moving one send a video with `asGif`)\n- Videos: mp4, 3gp, mov (best an MP4 with H.264 video and AAC audio)\n- Audio: mp3, wav, ogg, m4a\n- Documents: pdf, doc, docx, txt, xlsx, etc\n\nImages and audio files can be at most 16 MB. For a video the limit depends on the account and is between 16 MB and 100 MB. A larger file can be sent to a contact or a group as a document, with `asDocument: true`; an image or a video can then be at most 100 MB.\n\nA file that cannot be sent is answered with `data.status: error`, and `data.explanation` says why: it is too large, for example, or its format cannot be read.",
                 "requestBody": {
                     "description": "Media can be sent either via URL or Base64. For Base64 media, a filename is required.",
                     "required": true,
@@ -1687,7 +1692,7 @@
                                 "properties": {
                                     "chatId": {
                                         "$ref": "#/components/schemas/chatId",
-                                        "description": "Chat ID: `<number>@c.us` or `<lid>@lid` for a contact (both address the same chat), `<id>@g.us` for a group."
+                                        "description": "Chat ID: `<number>@c.us` or `<lid>@lid` for a contact (both address the same chat), `<id>@g.us` for a group, `<id>@newsletter` for a channel you own or administer (its `id._serialized` from get-channels). Replies (`replyToMessageId`) and `asDocument: true` are not supported in a channel."
                                     },
                                     "mediaUrl": {
                                         "type": "string",
@@ -1734,6 +1739,26 @@
                                         "default": false,
                                         "description": "Send media as a document"
                                     },
+                                    "asGif": {
+                                        "type": "boolean",
+                                        "default": false,
+                                        "description": "Send a video as a GIF: it plays in a loop, without sound. Needs a video file; a gif image stays a still picture. Cannot be combined with `asSticker`, `asVoice`, `asDocument`, `asVideoNote` or `asViewOnce`."
+                                    },
+                                    "asVideoNote": {
+                                        "type": "boolean",
+                                        "default": false,
+                                        "description": "Send a video as a round video message. Needs a video file of at most 60 seconds; a square picture fits the circle best. Not available in a channel, and it has no caption: cannot be combined with `mediaCaption`, `asSticker`, `asVoice`, `asDocument`, `asGif` or `asViewOnce`."
+                                    },
+                                    "asViewOnce": {
+                                        "type": "boolean",
+                                        "default": false,
+                                        "description": "The recipient can open the file only once. For an image, a video or a voice message (`asVoice`). Not available in a channel. Cannot be combined with `asSticker`, `asDocument`, `asGif` or `asVideoNote`."
+                                    },
+                                    "asHd": {
+                                        "type": "boolean",
+                                        "default": false,
+                                        "description": "Send an image in HD: with up to 2560 pixels on its longer side instead of 1600. Has no effect on other files."
+                                    },
                                     "firedandforget": {
                                         "type": "boolean",
                                         "default": false,
@@ -1747,6 +1772,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Returns the sent message object.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1923,6 +1953,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully marked chat messages as seen.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2144,6 +2179,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Vcard sent successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2309,6 +2349,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successful operation.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2493,6 +2538,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Returns a list of chats with their metadata and latest messages.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2710,6 +2760,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Chat marked as unread.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2833,6 +2888,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Chat muted successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2958,6 +3018,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Chat unmuted successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3078,6 +3143,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully pinned the chat.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3203,6 +3273,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully unpinned the chat.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3346,6 +3421,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully retrieved messages.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3440,10 +3520,10 @@
                                                                     },
                                                                     "media": {
                                                                         "type": [
-                                                                            "string",
+                                                                            "object",
                                                                             "null"
                                                                         ],
-                                                                        "description": "Base64 encoded media content if includeMedia=true"
+                                                                        "description": "With includeMedia=true, for a message with media: the file, an object with `mimetype`, `data` (base64), `filename` and `filesize`; or, when the download failed, an object with `status` (\"error\"), `error` (the reason) and `detail`. Which reasons are temporary and which are final is listed at `eventType`. null otherwise."
                                                                     }
                                                                 }
                                                             }
@@ -3539,6 +3619,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Message details retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3695,10 +3780,10 @@
                                                                 },
                                                                 "media": {
                                                                     "type": [
-                                                                        "string",
+                                                                        "object",
                                                                         "null"
                                                                     ],
-                                                                    "description": "Base64 encoded media content if includeMedia=true"
+                                                                    "description": "With includeMedia=true, for a message with media: the file, an object with `mimetype`, `data` (base64), `filename` and `filesize`; or, when the download failed, an object with `status` (\"error\"), `error` (the reason) and `detail`. Which reasons are temporary and which are final is listed at `eventType`. null otherwise."
                                                                 }
                                                             }
                                                         }
@@ -3751,7 +3836,7 @@
                     "message"
                 ],
                 "summary": "download media from message",
-                "description": "Downloads the media content from a message and returns a temporary download URL valid for 15 minutes. Use this instead of get-message-by-id with includeMedia when you only need the media file. A success without a file names the reason in `data.reason` (and `data.detail`), e.g. `message_not_found` or `no_media_data`.",
+                "description": "Downloads the media content from a message and returns a temporary download URL valid for 15 minutes. If the file cannot be stored for that link, it arrives inline instead: base64 in `data.data.media.data`, without `url`. Use this instead of get-message-by-id with includeMedia when you only need the media file. A success without a file names the reason in `data.data.reason` (and `data.data.detail`), e.g. `message_not_found` or `no_media_data`. A file larger than an instance can download (180 MiB, 188,743,680 bytes) is answered at once with `data.status: \"error\"` and `data.reason: \"too_large\"`; `data.detail` names the file's size and the limit in bytes, and no retry changes it.",
                 "operationId": "download-media",
                 "parameters": [
                     {
@@ -3788,6 +3873,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Media download URL generated.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3915,6 +4005,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4052,6 +4147,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4188,6 +4288,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Message edited successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4325,6 +4430,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Message forwarded successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4483,6 +4593,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully retrieved search results.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4735,6 +4850,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully retrieved list of contacts.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4922,6 +5042,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully retrieved chat ID.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5066,6 +5191,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Country code lookup result.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5198,6 +5328,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Number formatting result.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5330,6 +5465,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5484,6 +5624,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Poll created and sent successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5686,6 +5831,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Poll votes retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6009,6 +6159,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully retrieved stories.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6280,7 +6435,7 @@
                                         "type": "string",
                                         "format": "uri",
                                         "example": "https://example.com/image.jpg",
-                                        "description": "Publicly reachable URL of image/video/audio for a media status"
+                                        "description": "Publicly reachable URL of image/video/audio for a media status. An image or an audio file can be at most 16 MB; for a video the limit depends on the account and is between 16 MB and 100 MB."
                                     },
                                     "mediaCaption": {
                                         "type": "string",
@@ -6343,6 +6498,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Status posted successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6491,6 +6651,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Status privacy updated successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6607,6 +6772,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Status privacy retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6745,6 +6915,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully retrieved profile picture URL.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -6874,6 +7049,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Contact details retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7092,6 +7272,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Contact LID and phone information retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7257,6 +7442,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Contact saved or updated successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7398,6 +7588,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Contact deleted successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7532,6 +7727,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Contact blocked successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7666,6 +7866,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Contact unblocked successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7780,6 +7985,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully retrieved blocked contacts.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7979,6 +8189,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully retrieved common groups.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8109,6 +8324,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully retrieved contact about info.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8238,6 +8458,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8410,6 +8635,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8556,6 +8786,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Group created successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8742,6 +8977,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8899,6 +9139,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9107,6 +9352,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Message reactions response.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9257,6 +9507,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Message reaction result.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9411,6 +9666,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9560,6 +9820,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Returns mentions from the message.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9745,6 +10010,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9877,6 +10147,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10009,6 +10284,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Message star operation result.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10141,6 +10421,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Message unstar operation result.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10278,6 +10563,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10412,6 +10702,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: returns the group info.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10541,6 +10836,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: returns the group info.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10670,6 +10970,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: returns the group info.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10799,6 +11104,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: returns the group info.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10946,6 +11256,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Returns the approval results.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -11128,6 +11443,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -11289,6 +11609,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -11494,6 +11819,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -11651,6 +11981,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Group invite accepted.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -11777,6 +12112,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Returns information about the group invite.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -11928,6 +12268,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12026,11 +12371,16 @@
                         }
                     }
                 ],
-                "description": "get your channels",
+                "description": "Lists the channels this number owns, administers or follows, and channels it opened without following (`channelMetadata.membershipType` `guest`, for example after get-channel-by-id). To post to a channel, pass its `id._serialized` (ends in `@newsletter`) as `chatId` to send-message or send-media; that works only for a channel you own or administer (`channelMetadata.membershipType` is `owner` or `admin`).",
                 "operationId": "get-channels",
                 "responses": {
                     "200": {
-                        "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Returns the channels of this number.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12056,8 +12406,86 @@
                                                             "example": "123"
                                                         },
                                                         "data": {
-                                                            "type": "object",
-                                                            "description": "Action payload."
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "server": {
+                                                                                "type": "string",
+                                                                                "example": "newsletter"
+                                                                            },
+                                                                            "user": {
+                                                                                "type": "string",
+                                                                                "example": "120363184333444555"
+                                                                            },
+                                                                            "_serialized": {
+                                                                                "type": "string",
+                                                                                "example": "120363184333444555@newsletter"
+                                                                            }
+                                                                        }
+                                                                    },
+                                                                    "name": {
+                                                                        "type": "string",
+                                                                        "example": "Example Channel"
+                                                                    },
+                                                                    "description": {
+                                                                        "type": "string",
+                                                                        "example": "Example channel description"
+                                                                    },
+                                                                    "isChannel": {
+                                                                        "type": "boolean",
+                                                                        "example": true
+                                                                    },
+                                                                    "isGroup": {
+                                                                        "type": "boolean",
+                                                                        "example": false
+                                                                    },
+                                                                    "isReadOnly": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "unreadCount": {
+                                                                        "type": "integer",
+                                                                        "example": 0
+                                                                    },
+                                                                    "timestamp": {
+                                                                        "type": "integer",
+                                                                        "example": 1701959820,
+                                                                        "description": "Unix time of the last activity."
+                                                                    },
+                                                                    "isMuted": {
+                                                                        "type": "boolean",
+                                                                        "example": false
+                                                                    },
+                                                                    "muteExpiration": {
+                                                                        "type": "integer",
+                                                                        "example": 0
+                                                                    },
+                                                                    "lastMessage": {
+                                                                        "type": "object",
+                                                                        "description": "The last message in the channel (a message object); absent when there is none."
+                                                                    },
+                                                                    "channelMetadata": {
+                                                                        "type": "object",
+                                                                        "description": "The channel's metadata as the platform reports it.",
+                                                                        "properties": {
+                                                                            "membershipType": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "owner",
+                                                                                    "admin",
+                                                                                    "subscriber",
+                                                                                    "guest"
+                                                                                ],
+                                                                                "example": "owner",
+                                                                                "description": "Your role in the channel. Only `owner` and `admin` can post."
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     },
                                                     "required": [
@@ -12150,6 +12578,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12269,6 +12702,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12392,6 +12830,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12551,6 +12994,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Returns matching channels.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12774,6 +13222,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12868,6 +13321,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12983,6 +13441,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -13096,6 +13559,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -13251,6 +13719,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -13374,6 +13847,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -13523,6 +14001,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -13657,6 +14140,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -13778,6 +14266,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -13911,6 +14404,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14019,6 +14517,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: return a list labels and their IDs.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14143,6 +14646,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14165,17 +14673,7 @@
                                                             "example": "123"
                                                         },
                                                         "data": {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "id": {
-                                                                    "type": "integer",
-                                                                    "example": 1
-                                                                },
-                                                                "name": {
-                                                                    "type": "string",
-                                                                    "example": "First label"
-                                                                }
-                                                            }
+                                                            "$ref": "#/components/schemas/labels"
                                                         }
                                                     },
                                                     "required": [
@@ -14275,6 +14773,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14399,6 +14902,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14536,6 +15044,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Labels changed successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14629,6 +15142,407 @@
                 }
             }
         },
+        "/instances/{id}/client/action/create-label": {
+            "post": {
+                "tags": [
+                    "label"
+                ],
+                "summary": "create label",
+                "operationId": "create-label",
+                "description": "Create a label. Labels exist on business accounts only, and the platform limits how many an account can have. Assign the label to chats with `change-chat-labels`.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Instance ID",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "name"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100,
+                                        "example": "VIP",
+                                        "description": "Name of the label, at most 100 characters. Two labels cannot have the same name."
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: The new label.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "description": "The action's outcome. `status: success` carries the payload; `status: error` is an `actionError`.",
+                                            "oneOf": [
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "status": {
+                                                            "$ref": "#/components/schemas/actionStatus"
+                                                        },
+                                                        "instanceId": {
+                                                            "type": [
+                                                                "integer",
+                                                                "string"
+                                                            ],
+                                                            "example": "123"
+                                                        },
+                                                        "data": {
+                                                            "$ref": "#/components/schemas/labels"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "status"
+                                                    ]
+                                                },
+                                                {
+                                                    "$ref": "#/components/schemas/actionError"
+                                                }
+                                            ]
+                                        },
+                                        "links": {
+                                            "type": "object",
+                                            "properties": {
+                                                "self": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        },
+                                        "status": {
+                                            "$ref": "#/components/schemas/requestStatus"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized — invalid or missing bearer token"
+                    },
+                    "403": {
+                        "description": "Forbidden — insufficient permissions or account blocked"
+                    },
+                    "404": {
+                        "description": "Not found — instance does not exist or does not belong to you"
+                    },
+                    "409": {
+                        "description": "Conflict — instance is not ready"
+                    },
+                    "422": {
+                        "description": "Validation error — invalid or missing request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests — rate limit exceeded"
+                    }
+                }
+            }
+        },
+        "/instances/{id}/client/action/update-label": {
+            "post": {
+                "tags": [
+                    "label"
+                ],
+                "summary": "rename label",
+                "operationId": "update-label",
+                "description": "Rename a label. It keeps its color and its chats. A label that is built into the app cannot be renamed.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Instance ID",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "labelId",
+                                    "name"
+                                ],
+                                "properties": {
+                                    "labelId": {
+                                        "type": "integer",
+                                        "example": 1,
+                                        "description": "ID of the label, from `get-labels`."
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100,
+                                        "example": "VIP",
+                                        "description": "Name of the label, at most 100 characters. Two labels cannot have the same name."
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: The label with its new name.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "description": "The action's outcome. `status: success` carries the payload; `status: error` is an `actionError`.",
+                                            "oneOf": [
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "status": {
+                                                            "$ref": "#/components/schemas/actionStatus"
+                                                        },
+                                                        "instanceId": {
+                                                            "type": [
+                                                                "integer",
+                                                                "string"
+                                                            ],
+                                                            "example": "123"
+                                                        },
+                                                        "data": {
+                                                            "$ref": "#/components/schemas/labels"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "status"
+                                                    ]
+                                                },
+                                                {
+                                                    "$ref": "#/components/schemas/actionError"
+                                                }
+                                            ]
+                                        },
+                                        "links": {
+                                            "type": "object",
+                                            "properties": {
+                                                "self": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        },
+                                        "status": {
+                                            "$ref": "#/components/schemas/requestStatus"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized — invalid or missing bearer token"
+                    },
+                    "403": {
+                        "description": "Forbidden — insufficient permissions or account blocked"
+                    },
+                    "404": {
+                        "description": "Not found — instance does not exist or does not belong to you"
+                    },
+                    "409": {
+                        "description": "Conflict — instance is not ready"
+                    },
+                    "422": {
+                        "description": "Validation error — invalid or missing request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests — rate limit exceeded"
+                    }
+                }
+            }
+        },
+        "/instances/{id}/client/action/delete-label": {
+            "post": {
+                "tags": [
+                    "label"
+                ],
+                "summary": "delete label",
+                "operationId": "delete-label",
+                "description": "Delete a label. It is taken off every chat it was assigned to; the chats stay. A label that is built into the app cannot be deleted.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Instance ID",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "labelId"
+                                ],
+                                "properties": {
+                                    "labelId": {
+                                        "type": "integer",
+                                        "example": 1,
+                                        "description": "ID of the label, from `get-labels`."
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: The ID of the deleted label.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "description": "The action's outcome. `status: success` carries the payload; `status: error` is an `actionError`.",
+                                            "oneOf": [
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "status": {
+                                                            "$ref": "#/components/schemas/actionStatus"
+                                                        },
+                                                        "instanceId": {
+                                                            "type": [
+                                                                "integer",
+                                                                "string"
+                                                            ],
+                                                            "example": "123"
+                                                        },
+                                                        "data": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "labelId": {
+                                                                    "type": [
+                                                                        "integer",
+                                                                        "string"
+                                                                    ],
+                                                                    "example": 1
+                                                                },
+                                                                "deleted": {
+                                                                    "type": "boolean",
+                                                                    "example": true
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "status"
+                                                    ]
+                                                },
+                                                {
+                                                    "$ref": "#/components/schemas/actionError"
+                                                }
+                                            ]
+                                        },
+                                        "links": {
+                                            "type": "object",
+                                            "properties": {
+                                                "self": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        },
+                                        "status": {
+                                            "$ref": "#/components/schemas/requestStatus"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized — invalid or missing bearer token"
+                    },
+                    "403": {
+                        "description": "Forbidden — insufficient permissions or account blocked"
+                    },
+                    "404": {
+                        "description": "Not found — instance does not exist or does not belong to you"
+                    },
+                    "409": {
+                        "description": "Conflict — instance is not ready"
+                    },
+                    "422": {
+                        "description": "Validation error — invalid or missing request parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests — rate limit exceeded"
+                    }
+                }
+            }
+        },
         "/instances/{id}/client/action/logout": {
             "post": {
                 "tags": [
@@ -14652,6 +15566,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14752,6 +15671,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successful reboot response.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14852,6 +15776,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully set presence to available.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14981,6 +15910,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully set status.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15101,6 +16035,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully set display name.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15235,6 +16174,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully retrieved pairing code.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15363,6 +16307,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully sent typing state.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15491,6 +16440,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully cleared chat messages.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15619,6 +16573,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully synced chat history.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15744,6 +16703,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully stopped typing indicator.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15853,6 +16817,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Successfully set presence to unavailable.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15991,6 +16960,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Presence fetched (presence may be null if the chat is unknown or the subscribe could not be confirmed within timeoutMs).",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16125,6 +17099,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Cached presence (may be null).",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16302,6 +17281,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Event message sent successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16498,6 +17482,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Vote submitted successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16669,6 +17658,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Scheduled event updated successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16795,6 +17789,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Pinned messages retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16947,6 +17946,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Device name updated successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17089,6 +18093,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Call link created successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17206,6 +18215,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: the id of the call that was rejected.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17348,6 +18362,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: the accepted call.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17463,6 +18482,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: the id of the call that was ended.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17588,6 +18612,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: how long the clip played.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17714,6 +18743,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: an empty object.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17839,6 +18873,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: an empty object.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17991,6 +19030,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: the call plus whether it was answered.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18129,6 +19173,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Event response sent successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18254,6 +19303,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Status message revoked successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18384,6 +19438,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Customer note added successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18508,6 +19567,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Customer note retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18661,6 +19725,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Broadcast details retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18801,6 +19870,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Status revoked successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18906,6 +19980,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Privacy settings retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19094,6 +20173,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Privacy setting updated successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19261,6 +20345,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Disappearing messages timer retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19389,6 +20478,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Disappearing messages timer set successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19491,6 +20585,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Allowed durations retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19604,6 +20703,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Business profile retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19760,6 +20864,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Business categories retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19922,6 +21031,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Business profile updated successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20062,6 +21176,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Quick replies retrieved successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20195,6 +21314,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Quick reply created successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20327,6 +21451,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Quick reply updated successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20447,6 +21576,11 @@
                 "responses": {
                     "200": {
                         "description": "Request reached the instance. `data.status` reports whether the action was carried out; on error `data` carries `message` and `explanation`. Payload: Quick reply deleted successfully.",
+                        "headers": {
+                            "X-WaAPI-Billing-Notice": {
+                                "$ref": "#/components/headers/billingNotice"
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20781,6 +21915,11 @@
                     "name": {
                         "type": "string",
                         "example": "label name"
+                    },
+                    "hexColor": {
+                        "type": "string",
+                        "example": "#FA6533",
+                        "description": "Color of the label, picked by the platform."
                     }
                 }
             },
@@ -21012,7 +22151,7 @@
             "eventType": {
                 "type": "string",
                 "example": "message",
-                "description": "A webhook event. `call` fires when a call comes in or is placed. Its `data.call` is the raw call object — every field of the `call` schema (including `state`) plus `canHandleLocally`, `webClientShouldHandle` and `participants`; the action responses carry the `call` schema itself, and nothing more. The instance's `call_policy` is applied after the event went out. `call_ended` fires once the call is over, with `data` as `{ peer, outcome (Completed, Missed, Rejected, Canceled, AcceptedElsewhere, Failed or Unknown), duration (seconds), isVideo, fromMe, timestamp, messageId }`. `call_stream_ready` fires for an incoming call while the instance's call policy is `connect_agent` with agent type `websocket_inbound`; the instance's own webhook URL always receives it in that mode, whatever its events, and a webhook subscription receives it when it lists it. The payload is `{ event, instanceId, data: { callId, caller, streamUrl, expiresInSeconds } }`: `caller` is the caller's phone number (digits only), or `null` when the platform only reveals an internal id, `streamUrl` the `wss://` address your voice agent connects to (Twilio Media Streams format), valid once and for `expiresInSeconds` (15) seconds. `message`, `message_create` and `message_edit` carry the file in `data.media`, or — when the download failed — `{ status: \"error\", error, detail }`. `error` is temporary for `timed_out`, `timeout`, `queue_overflow`, `network_error`, `hash_mismatch`, `stage_not_downloadable`, `unknown` and any other text (an unexpected error), and final for `not_found`, `message_not_found`, `missing_enc_filehash`, `no_media_data` and `non_chat_jid`. With webhook media mode `url` that object stays in `data.media`; only a file is replaced by `data.media_url`. `media_download_retry` (opt-in) fires once for an incoming media message whose download failed for a temporary reason: the download is tried again 2, 10, 60, 360 and 1440 minutes after the failure; an attempt the instance cannot answer (offline, restarting) is postponed and does not count, and 1450 minutes after the failure the retry ends either way. `data.message` is the message from the original event and `data.media` the file — or `{ status: \"error\", error, detail, final: true }` once every attempt failed or a final reason came back; there `error` is the code of the last attempt — one of the reasons above, `no_media` for a message without a medium, or `unknown` with the text in `detail` — or, when no attempt reached the instance, the `error` of the original event — and `data.retry` is `{ outcome (delivered or failed), attempts, firstFailedAt, firstError, originalEvent }`. A file that reaches you for the same message in another event (`message` and `message_create`) cancels the retry. Nothing is retried for your own messages, or unless a webhook listens to `media_download_retry` (with media mode `base64` or `url`) or to `media_downloaded` (any media mode). `media_downloaded` (opt-in) fires once for an incoming media message as soon as its file is available — on the first download or after a retry — with `data.message` only; fetch the file with download-media. A repeat for the same message id is rare but possible (an edit of the message a day later, or a platform update in between) and safe to ignore. It works with every media mode, also `none`, and needs `message`, `message_create` or `message_edit` subscribed on the instance, since those are the events that download media. It does not fire when the download fails for good (that is `media_download_retry` with `final: true`), nor for your own messages. `otp_code_sent`, `otp_verified`, `otp_sender_mismatch` and `otp_failed` (opt-in) report the progress of a verification request (see the `otp` tag): the code went out, the code was accepted, a different account than the expected identity wrote in, or the code could not be sent. The payload is `{ event, instanceId, data: { request_id, mode, identity, status, reason } }`. `identity` is the sender's identity when known, else the expected identity of a check request, else `null`; on `otp_sender_mismatch` it is the pseudonym of the other, intruding account and must not be stored as your user's identity. `reason` is `null`, except on `otp_failed`, where it is `send_failed` (the reply carrying the code could not be sent) and nothing else: an expired or locked request fires no event — the verify call answers `expired` or `too_many_attempts` at once, and GET shows the status. The code itself is never part of any payload. `frontdesk_handover` (opt-in) fires when Frontdesk hands a conversation over to a person (never while the instance's answers come from your Vapi assistant, which takes over every conversation). The payload is `{ event, instanceId, data: { chatId, from, excerpt, reason, at } }`: `chatId` is the chat (`…@c.us` or `…@lid`), `from` the sender's number as `…@c.us` when it is known, else the chat id, `excerpt` the newest part of the customer's new messages (at most 200 characters, cut at the front; empty when Frontdesk did not read the conversation, for example for a voice note or at a limit), and `at` the time of the handover in UTC. `reason` is one of `not_in_knowledge` (the answer is not in the knowledge base), `customer_asked_for_human` (the customer asked for a person), `media_received` (a message without text, such as a voice note or a picture without caption, which Frontdesk cannot read), `suggestion_pending` (suggestion mode: a draft reply waits for approval in your account), `not_delivered` (an autopilot reply could not be sent, or was not confirmed as delivered within two minutes), `knowledge_unavailable` (the knowledge base could not be searched), `ai_key_failed` (your own AI provider key was refused or could not be reached; Frontdesk never falls back to another key), `limit_reached` (the number's limit of AI replies per hour or per day, the account's limit per day, or the monthly budget of the standard model is reached; every AI reply counts, also one that handed over; Frontdesk read nothing), `action_failed` (a data source the business connected could not be queried), `sender_unknown` (an action needs the customer's number and it is not known) and `failed` (Frontdesk could not answer for another reason). Every handover marks the chat unread on your phone. Except for `suggestion_pending`, Frontdesk then does not answer in that chat for 24 hours, and a message you send in the chat yourself (from your phone or through the API) pauses it for 12 hours. In autopilot mode the customer is told that a person will take over, except for `not_delivered`, `limit_reached` and `failed`.",
+                "description": "A webhook event. `call` fires when a call comes in or is placed. Its `data.call` is the raw call object — every field of the `call` schema (including `state`) plus `canHandleLocally`, `webClientShouldHandle` and `participants`; the action responses carry the `call` schema itself, and nothing more. The instance's `call_policy` is applied after the event went out. `call_ended` fires once the call is over, with `data` as `{ peer, outcome (Completed, Missed, Rejected, Canceled, AcceptedElsewhere, Failed or Unknown), duration (seconds), isVideo, fromMe, timestamp, messageId }`. `call_stream_ready` fires for an incoming call while the instance's call policy is `connect_agent` with agent type `websocket_inbound`; the instance's own webhook URL always receives it in that mode, whatever its events, and a webhook subscription receives it when it lists it. The payload is `{ event, instanceId, data: { callId, caller, streamUrl, expiresInSeconds } }`: `caller` is the caller's phone number (digits only), or `null` when the platform only reveals an internal id, `streamUrl` the `wss://` address your voice agent connects to (Twilio Media Streams format), valid once and for `expiresInSeconds` (15) seconds. `message`, `message_create` and `message_edit` carry the file in `data.media`, or — when the download failed — `{ status: \"error\", error, detail }`. `error` is temporary for `timed_out`, `timeout`, `queue_overflow`, `network_error`, `hash_mismatch`, `stage_not_downloadable`, `storage_failed`, `unknown` and any other text (an unexpected error), and final for `not_found`, `message_not_found`, `missing_enc_filehash`, `no_media_data`, `non_chat_jid` and `too_large`. `too_large` means the file is larger than an instance can download (180 MiB, 188,743,680 bytes): the event arrives without a download attempt, and `detail` names the file's size and the limit in bytes. `storage_failed` means the file was downloaded but could not be stored for its link. With webhook media mode `url` that object stays in `data.media`; only a file is replaced by `data.media_url`, a link valid for 15 minutes from each delivery attempt. Media mode `base64` carries a file inline in `data.media` up to 16 MiB (16,777,216 bytes); a larger file arrives as in mode `url`, as `data.media_url` without `data.media`. A file that could not be stored for its link arrives as the error object with `storage_failed`, without `data.media_url`; if the link of a stored file cannot be created at delivery, neither field is set. This holds for every event that carries a file, `media_download_retry` included. `media_download_retry` (opt-in) fires once for an incoming media message whose download failed for a temporary reason or whose file could not be stored: the download is tried again 2, 10, 60, 360 and 1440 minutes after the failure, and a file that still cannot be stored counts as a failed attempt; an attempt the instance cannot answer (offline, restarting) is postponed and does not count, and 1450 minutes after the failure the retry ends either way. `data.message` is the message from the original event and `data.media` the file — or `{ status: \"error\", error, detail, final: true }` once every attempt failed or a final reason came back; there `error` is the code of the last attempt — one of the reasons above, `no_media` for a message without a medium, or `unknown` with the text in `detail` — or, when no attempt reached the instance, the `error` of the original event — and `data.retry` is `{ outcome (delivered or failed), attempts, firstFailedAt, firstError, originalEvent }`. A file that reaches you for the same message in another event (`message` and `message_create`) cancels the retry. Nothing is retried for your own messages, or unless a webhook listens to `media_download_retry` (with media mode `base64` or `url`) or to `media_downloaded` (any media mode). `media_downloaded` (opt-in) fires once for an incoming media message as soon as its file is available — on the first download or after a retry — with `data.message` only; fetch the file with download-media. A repeat for the same message id is rare but possible (an edit of the message a day later, or a platform update in between) and safe to ignore. It works with every media mode, also `none`, and needs `message`, `message_create` or `message_edit` subscribed on the instance, since those are the events that download media. It does not fire when the download fails for good (that is `media_download_retry` with `final: true`), nor for your own messages. `otp_code_sent`, `otp_verified`, `otp_sender_mismatch` and `otp_failed` (opt-in) report the progress of a verification request (see the `otp` tag): the code went out, the code was accepted, a different account than the expected identity wrote in, or the code could not be sent. The payload is `{ event, instanceId, data: { request_id, mode, identity, status, reason } }`. `identity` is the sender's identity when known, else the expected identity of a check request, else `null`; on `otp_sender_mismatch` it is the pseudonym of the other, intruding account and must not be stored as your user's identity. `reason` is `null`, except on `otp_failed`, where it is `send_failed` (the reply carrying the code could not be sent) and nothing else: an expired or locked request fires no event — the verify call answers `expired` or `too_many_attempts` at once, and GET shows the status. The code itself is never part of any payload. `frontdesk_handover` (opt-in) fires when Frontdesk hands a conversation over to a person (never while the instance's answers come from your Vapi assistant, which takes over every conversation). The payload is `{ event, instanceId, data: { chatId, from, excerpt, reason, at } }`: `chatId` is the chat (`…@c.us` or `…@lid`), `from` the sender's number as `…@c.us` when it is known, else the chat id, `excerpt` the newest part of the customer's new messages (at most 200 characters, cut at the front; empty when Frontdesk did not read the conversation, for example for a voice note or at a limit), and `at` the time of the handover in UTC. `reason` is one of `not_in_knowledge` (the answer is not in the knowledge base), `customer_asked_for_human` (the customer asked for a person), `media_received` (a message without text, such as a voice note or a picture without caption, which Frontdesk cannot read), `suggestion_pending` (suggestion mode: a draft reply waits for approval in your account), `not_delivered` (an autopilot reply could not be sent, or was not confirmed as delivered within two minutes), `knowledge_unavailable` (the knowledge base could not be searched), `ai_key_failed` (your own AI provider key was refused or could not be reached; Frontdesk never falls back to another key), `limit_reached` (the number's limit of AI replies per hour or per day, the account's limit per day, or the monthly budget of the standard model is reached; every AI reply counts, also one that handed over; Frontdesk read nothing), `action_failed` (a data source the business connected could not be queried), `sender_unknown` (an action needs the customer's number and it is not known) and `failed` (Frontdesk could not answer for another reason). Every handover marks the chat unread on your phone. Except for `suggestion_pending`, Frontdesk then does not answer in that chat for 24 hours, and a message you send in the chat yourself (from your phone or through the API) pauses it for 12 hours. In autopilot mode the customer is told that a person will take over, except for `not_delivered`, `limit_reached` and `failed`.",
                 "enum": [
                     "message",
                     "loading_screen",
@@ -21085,7 +22224,7 @@
             "chatId": {
                 "type": "string",
                 "example": "50664083362@c.us",
-                "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups"
+                "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so)."
             },
             "chatPresence": {
                 "type": "object",
@@ -21256,7 +22395,7 @@
                     },
                     "errorClass": {
                         "type": "string",
-                        "description": "Class of the error the action failed with. `TypeError`, `ReferenceError` and `ActionError` are internal errors (we are notified); `ServerStatusCodeError` means the messaging platform rejected the action. Other values can appear. Absent when the instance refused the action without an error, for example invalid input or no permission for a group.",
+                        "description": "Class of the error the action failed with. `TypeError`, `ReferenceError` and `ActionError` are internal errors (we are notified); `ServerStatusCodeError` means the messaging platform rejected the action; `RequestRefused` means the instance turned the request down, and `explanation` says why. Other values can appear. Absent when the instance refused the action without an error, for example invalid input or no permission for a group.",
                         "example": "ServerStatusCodeError"
                     },
                     "instanceId": {
@@ -21721,6 +22860,15 @@
                         }
                     }
                 }
+            }
+        },
+        "headers": {
+            "billingNotice": {
+                "description": "Only while a payment for your subscription is open: one sentence (ASCII) with the amount, the date and the page to pay on. Sent with every answer to an action on one of your instances, also when the action fails, but not with 401, 404 and 429. The text can change; check whether the header is there, not what it says.",
+                "schema": {
+                    "type": "string"
+                },
+                "example": "Your payment of USD 20.00 failed. Update your payment method before 2026-12-24, or your subscription ends and its instances are deleted. https://waapi.app/account/subscription"
             }
         }
     }

@@ -82,7 +82,7 @@ that call needs.
 | Group | Create Group, Add Group Participant, Promote Group Participant, Update Group Settings, … |
 | Channel | Get Channels, Create Channel, Subscribe To Channel, … |
 | Community | Create Community, Get Communities, Link Community Subgroup, … |
-| Label | Get Labels, Change Chat Labels, … |
+| Label | Get Labels, Create Label, Update Label, Delete Label, Change Chat Labels, … |
 | Story | Post Status, Get Stories, Set Status Privacy, … |
 | Webhooks | Create Webhook Subscription, List Webhook Subscriptions, Delete Webhook Subscription |
 
@@ -118,7 +118,18 @@ Optional fields on the same operation:
 
 To send an image, PDF or audio instead, choose **Send Media Message** and
 provide either **Media Url** (a publicly reachable URL) or **Media Base 64**
-together with **Media Name**.
+together with **Media Name**. The fields come filled with sample values: when
+you use a URL, empty **Media Base 64**, or the sample picture is sent instead.
+
+These switches change how the file arrives:
+
+- **As Video Note** sends a video of at most 60 seconds as a round video
+  message, without a caption.
+- **As Gif** sends a video that plays in a loop, without sound.
+- **As View Once** lets the recipient open an image, a video or a voice message
+  only once.
+- **As Hd** sends an image with up to 2560 pixels on its longer side instead of
+  1600.
 
 ## Example 2: List your instances
 

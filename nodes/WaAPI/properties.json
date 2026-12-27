@@ -521,7 +521,7 @@
         "name": "Send Media Message",
         "value": "Send Media Message",
         "action": "send a media message (image, video, audio, document)",
-        "description": "Send a media file to a chat. Provide either `mediaUrl` (a publicly accessible URL) or `mediaBase64` (base64-encoded file content with `mediaName`), but not both.\n\nThe chatId format varies depending on the chat type:\n- Individual chat: {phone_number}@c.us (e.g. 123456789@c.us)\n- Group chat: {group_id}@g.us (e.g. 123456789-123456789@g.us)\n- Channel/Newsletter: {channel_id}@newsletter (e.g. 123456789@newsletter)\n\nSupported media types:\n- Images: jpg, jpeg, png, gif\n- Videos: mp4, 3gp, mov\n- Audio: mp3, wav, ogg, m4a\n- Documents: pdf, doc, docx, txt, xlsx, etc",
+        "description": "Send a media file to a chat. Provide either `mediaUrl` (a publicly accessible URL) or `mediaBase64` (base64-encoded file content with `mediaName`), but not both.\n\nThe chatId format varies depending on the chat type:\n- Individual chat: {phone_number}@c.us (e.g. 123456789@c.us)\n- Group chat: {group_id}@g.us (e.g. 123456789-123456789@g.us)\n- Channel/Newsletter: {channel_id}@newsletter (e.g. 123456789@newsletter)\n\nSupported media types:\n- Images: jpg, jpeg, png, gif (sent as a still picture; for a moving one send a video with `asGif`)\n- Videos: mp4, 3gp, mov (best an MP4 with H.264 video and AAC audio)\n- Audio: mp3, wav, ogg, m4a\n- Documents: pdf, doc, docx, txt, xlsx, etc\n\nImages and audio files can be at most 16 MB. For a video the limit depends on the account and is between 16 MB and 100 MB. A larger file can be sent to a contact or a group as a document, with `asDocument: true`; an image or a video can then be at most 100 MB.\n\nA file that cannot be sent is answered with `data.status: error`, and `data.explanation` says why: it is too large, for example, or its format cannot be read.",
         "routing": {
           "request": {
             "method": "POST",
@@ -581,7 +581,7 @@
         "name": "Download Media",
         "value": "Download Media",
         "action": "download media from message",
-        "description": "Downloads the media content from a message and returns a temporary download URL valid for 15 minutes. Use this instead of get-message-by-id with includeMedia when you only need the media file. A success without a file names the reason in `data.reason` (and `data.detail`), e.g. `message_not_found` or `no_media_data`.",
+        "description": "Downloads the media content from a message and returns a temporary download URL valid for 15 minutes. If the file cannot be stored for that link, it arrives inline instead: base64 in `data.data.media.data`, without `url`. Use this instead of get-message-by-id with includeMedia when you only need the media file. A success without a file names the reason in `data.data.reason` (and `data.data.detail`), e.g. `message_not_found` or `no_media_data`. A file larger than an instance can download (180 MiB, 188,743,680 bytes) is answered at once with `data.status: \"error\"` and `data.reason: \"too_large\"`; `data.detail` names the file's size and the limit in bytes, and no retry changes it.",
         "routing": {
           "request": {
             "method": "POST",
@@ -1661,7 +1661,7 @@
         "name": "Get Channels",
         "value": "Get Channels",
         "action": "get channels",
-        "description": "get your channels",
+        "description": "Lists the channels this number owns, administers or follows, and channels it opened without following (`channelMetadata.membershipType` `guest`, for example after get-channel-by-id). To post to a channel, pass its `id._serialized` (ends in `@newsletter`) as `chatId` to send-message or send-media; that works only for a channel you own or administer (`channelMetadata.membershipType` is `owner` or `admin`).",
         "routing": {
           "request": {
             "method": "POST",
@@ -1878,6 +1878,42 @@
           "request": {
             "method": "POST",
             "url": "=/instances/{{$parameter[\"id\"]}}/client/action/change-chat-labels"
+          }
+        }
+      },
+      {
+        "name": "Create Label",
+        "value": "Create Label",
+        "action": "create label",
+        "description": "Create a label. Labels exist on business accounts only, and the platform limits how many an account can have. Assign the label to chats with `change-chat-labels`.",
+        "routing": {
+          "request": {
+            "method": "POST",
+            "url": "=/instances/{{$parameter[\"id\"]}}/client/action/create-label"
+          }
+        }
+      },
+      {
+        "name": "Update Label",
+        "value": "Update Label",
+        "action": "rename label",
+        "description": "Rename a label. It keeps its color and its chats. A label that is built into the app cannot be renamed.",
+        "routing": {
+          "request": {
+            "method": "POST",
+            "url": "=/instances/{{$parameter[\"id\"]}}/client/action/update-label"
+          }
+        }
+      },
+      {
+        "name": "Delete Label",
+        "value": "Delete Label",
+        "action": "delete label",
+        "description": "Delete a label. It is taken off every chat it was assigned to; the chats stay. A label that is built into the app cannot be deleted.",
+        "routing": {
+          "request": {
+            "method": "POST",
+            "url": "=/instances/{{$parameter[\"id\"]}}/client/action/delete-label"
           }
         }
       }
@@ -3293,7 +3329,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -3476,7 +3512,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -3563,6 +3599,11 @@
         ],
         "operation": [
           "Send Media Message"
+        ]
+      },
+      "hide": {
+        "asVideoNote": [
+          true
         ]
       }
     }
@@ -3712,6 +3753,102 @@
     }
   },
   {
+    "displayName": "As Gif",
+    "name": "asGif",
+    "type": "boolean",
+    "default": false,
+    "description": "Send a video as a GIF: it plays in a loop, without sound. Needs a video file; a gif image stays a still picture. Cannot be combined with `asSticker`, `asVoice`, `asDocument`, `asVideoNote` or `asViewOnce`.",
+    "routing": {
+      "request": {
+        "body": {
+          "asGif": "={{ $value }}"
+        }
+      }
+    },
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Message"
+        ],
+        "operation": [
+          "Send Media Message"
+        ]
+      }
+    }
+  },
+  {
+    "displayName": "As Video Note",
+    "name": "asVideoNote",
+    "type": "boolean",
+    "default": false,
+    "description": "Send a video as a round video message. Needs a video file of at most 60 seconds; a square picture fits the circle best. Not available in a channel, and it has no caption: cannot be combined with `mediaCaption`, `asSticker`, `asVoice`, `asDocument`, `asGif` or `asViewOnce`.",
+    "routing": {
+      "request": {
+        "body": {
+          "asVideoNote": "={{ $value }}"
+        }
+      }
+    },
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Message"
+        ],
+        "operation": [
+          "Send Media Message"
+        ]
+      }
+    }
+  },
+  {
+    "displayName": "As View Once",
+    "name": "asViewOnce",
+    "type": "boolean",
+    "default": false,
+    "description": "The recipient can open the file only once. For an image, a video or a voice message (`asVoice`). Not available in a channel. Cannot be combined with `asSticker`, `asDocument`, `asGif` or `asVideoNote`.",
+    "routing": {
+      "request": {
+        "body": {
+          "asViewOnce": "={{ $value }}"
+        }
+      }
+    },
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Message"
+        ],
+        "operation": [
+          "Send Media Message"
+        ]
+      }
+    }
+  },
+  {
+    "displayName": "As Hd",
+    "name": "asHd",
+    "type": "boolean",
+    "default": false,
+    "description": "Send an image in HD: with up to 2560 pixels on its longer side instead of 1600. Has no effect on other files.",
+    "routing": {
+      "request": {
+        "body": {
+          "asHd": "={{ $value }}"
+        }
+      }
+    },
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Message"
+        ],
+        "operation": [
+          "Send Media Message"
+        ]
+      }
+    }
+  },
+  {
     "displayName": "Firedandforget",
     "name": "firedandforget",
     "type": "boolean",
@@ -3778,7 +3915,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -3840,7 +3977,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -3951,7 +4088,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -4195,7 +4332,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -4257,7 +4394,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -4343,7 +4480,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -4405,7 +4542,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -4467,7 +4604,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -4529,7 +4666,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -5095,7 +5232,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -5527,7 +5664,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -5785,7 +5922,7 @@
     "name": "mediaUrl",
     "type": "string",
     "default": "https://example.com/image.jpg",
-    "description": "Publicly reachable URL of image/video/audio for a media status",
+    "description": "Publicly reachable URL of image/video/audio for a media status. An image or an audio file can be at most 16 MB; for a video the limit depends on the account and is between 16 MB and 100 MB.",
     "routing": {
       "request": {
         "body": {
@@ -10383,7 +10520,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -10423,6 +10560,217 @@
         ],
         "operation": [
           "Change Chat Labels"
+        ]
+      }
+    }
+  },
+  {
+    "displayName": "POST /instances/{id}/client/action/create-label",
+    "name": "operation",
+    "type": "notice",
+    "typeOptions": {
+      "theme": "info"
+    },
+    "default": "",
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Label"
+        ],
+        "operation": [
+          "Create Label"
+        ]
+      }
+    }
+  },
+  {
+    "displayName": "Id",
+    "name": "id",
+    "required": true,
+    "description": "Instance ID",
+    "default": 0,
+    "type": "number",
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Label"
+        ],
+        "operation": [
+          "Create Label"
+        ]
+      }
+    }
+  },
+  {
+    "required": true,
+    "displayName": "Name",
+    "name": "name",
+    "type": "string",
+    "default": "VIP",
+    "description": "Name of the label, at most 100 characters. Two labels cannot have the same name.",
+    "routing": {
+      "request": {
+        "body": {
+          "name": "={{ $value }}"
+        }
+      }
+    },
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Label"
+        ],
+        "operation": [
+          "Create Label"
+        ]
+      }
+    }
+  },
+  {
+    "displayName": "POST /instances/{id}/client/action/update-label",
+    "name": "operation",
+    "type": "notice",
+    "typeOptions": {
+      "theme": "info"
+    },
+    "default": "",
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Label"
+        ],
+        "operation": [
+          "Update Label"
+        ]
+      }
+    }
+  },
+  {
+    "displayName": "Id",
+    "name": "id",
+    "required": true,
+    "description": "Instance ID",
+    "default": 0,
+    "type": "number",
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Label"
+        ],
+        "operation": [
+          "Update Label"
+        ]
+      }
+    }
+  },
+  {
+    "required": true,
+    "displayName": "Label Id",
+    "name": "labelId",
+    "type": "number",
+    "default": 0,
+    "description": "ID of the label, from `get-labels`.",
+    "routing": {
+      "request": {
+        "body": {
+          "labelId": "={{ $value }}"
+        }
+      }
+    },
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Label"
+        ],
+        "operation": [
+          "Update Label"
+        ]
+      }
+    }
+  },
+  {
+    "required": true,
+    "displayName": "Name",
+    "name": "name",
+    "type": "string",
+    "default": "VIP",
+    "description": "Name of the label, at most 100 characters. Two labels cannot have the same name.",
+    "routing": {
+      "request": {
+        "body": {
+          "name": "={{ $value }}"
+        }
+      }
+    },
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Label"
+        ],
+        "operation": [
+          "Update Label"
+        ]
+      }
+    }
+  },
+  {
+    "displayName": "POST /instances/{id}/client/action/delete-label",
+    "name": "operation",
+    "type": "notice",
+    "typeOptions": {
+      "theme": "info"
+    },
+    "default": "",
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Label"
+        ],
+        "operation": [
+          "Delete Label"
+        ]
+      }
+    }
+  },
+  {
+    "displayName": "Id",
+    "name": "id",
+    "required": true,
+    "description": "Instance ID",
+    "default": 0,
+    "type": "number",
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Label"
+        ],
+        "operation": [
+          "Delete Label"
+        ]
+      }
+    }
+  },
+  {
+    "required": true,
+    "displayName": "Label Id",
+    "name": "labelId",
+    "type": "number",
+    "default": 0,
+    "description": "ID of the label, from `get-labels`.",
+    "routing": {
+      "request": {
+        "body": {
+          "labelId": "={{ $value }}"
+        }
+      }
+    },
+    "displayOptions": {
+      "show": {
+        "resource": [
+          "Label"
+        ],
+        "operation": [
+          "Delete Label"
         ]
       }
     }
@@ -10791,7 +11139,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -10853,7 +11201,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -10915,7 +11263,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -10976,7 +11324,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -11075,7 +11423,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -11185,7 +11533,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -11247,7 +11595,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -11688,7 +12036,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -12913,7 +13261,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -13000,7 +13348,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -13367,7 +13715,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {
@@ -13429,7 +13777,7 @@
     "name": "chatId",
     "type": "string",
     "default": "50664083362@c.us",
-    "description": "Chat ID <countrycode_short><usernumber>@c.us or @g.us for groups",
+    "description": "Chat ID: <countrycode_short><usernumber>@c.us or <lid>@lid for a contact, <id>@g.us for a group, <id>@newsletter for a channel (only where the action says so).",
     "routing": {
       "request": {
         "body": {

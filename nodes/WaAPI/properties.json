@@ -165,7 +165,7 @@
         "name": "Get Request Status",
         "value": "Get Request Status",
         "action": "get async request status",
-        "description": "Retrieve the status or result of an async request by its reference UUID. Results are cached for up to 5 minutes after processing. An asynchronous send refused by the send protection is attempted up to four times in total (three retries, each after the node's retryAfter); the last refusal is returned inside data with HTTP 200 and the same reason/retryAfter/message fields as the synchronous 429 body.",
+        "description": "Retrieve the status or result of an async request by its reference UUID. Results are cached for up to 5 minutes after processing. An asynchronous send that was not started (the 429 of the send actions) is attempted up to four times in total (three retries, each after its retryAfter); the last refusal is returned inside data with HTTP 200 and the same reason/retryAfter/message fields as the synchronous 429 body. A send whose result did not arrive in time is not repeated: data then has reason send_in_progress and the fields of the synchronous 500 body, and the message may already be delivered.",
         "routing": {
           "request": {
             "method": "GET",
@@ -7511,6 +7511,7 @@
     "name": "pictureUrl",
     "type": "string",
     "default": "https://tmp.waapi.app/ce81b23e5ac34a428c79705a08ea9f51:waapi/static/logo.png",
+    "description": "png or jpeg, max 25 MB",
     "routing": {
       "request": {
         "body": {
@@ -8827,6 +8828,7 @@
     "name": "pictureUrl",
     "type": "string",
     "default": "https://tmp.waapi.app/ce81b23e5ac34a428c79705a08ea9f51:waapi/static/logo.png",
+    "description": "An image, max 25 MB",
     "routing": {
       "request": {
         "body": {

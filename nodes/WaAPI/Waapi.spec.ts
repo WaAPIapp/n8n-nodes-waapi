@@ -66,9 +66,10 @@ describe('WaAPI node', () => {
 		expect(field('Update Label', 'name')).toMatchObject({ type: 'string', required: true });
 	});
 
-	// The builder fills a field with the example from the spec, and that is label 1:
-	// one that most business accounts have. Running the operation before choosing a
-	// label would rename or delete it. No label has the ID 0, so the API refuses that.
+	// The builder fills a field with the example from the spec, and the spec gives none
+	// here on purpose: it could be the ID of a real label, and running the operation
+	// before choosing one would rename or delete that label. No label has the ID 0, so
+	// the API refuses it.
 	it.each(['Update Label', 'Delete Label'])('%s comes without a label chosen', (operation) => {
 		expect(field(operation, 'labelId')).toMatchObject({ type: 'number', required: true, default: 0 });
 	});

@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "WaAPI API",
-        "description": "WaAPI is a simple API gateway for sending messages.\n\n## Response envelopes\n\nEvery `/instances/{id}/client/action/*` call answers with two status fields:\n\n| Field | Answers |\n|---|---|\n| `status` | Did the request reach the instance? |\n| `data.status` | Did the instance carry the action out? **This is the authoritative one.** |\n\n```json\n{\n  \"status\": \"success\",\n  \"links\": { \"self\": \"https://waapi.app/api/v1/instances/123/client/action/send-message\" },\n  \"data\": {\n    \"status\": \"success\",\n    \"instanceId\": \"123\",\n    \"data\": { }\n  }\n}\n```\n\nA malformed input is **not** an HTTP error. It comes back as HTTP 200 with\n`status: success` and `data.status: error`, and nothing was sent:\n\n```json\n{\n  \"status\": \"success\",\n  \"data\": { \"status\": \"error\", \"message\": \"incorrect chatId format.\", \"explanation\": \"…\" }\n}\n```\n\nCheck `data.status` before treating any action as done.\n\n## Billing notice\n\nWhile a payment for your subscription is open, every answer to an action on one of your instances\n(`/instances/{id}/client/action/*`) carries the response header `X-WaAPI-Billing-Notice`: one sentence with the amount,\nthe date and the page to pay on. Requests that reach no instance (401, 404, 429) do not. The body stays as it is, the action runs as usual, and the header is gone once the payment has arrived. Show it to whoever pays.\n\n```\nX-WaAPI-Billing-Notice: Your payment of USD 20.00 failed. Update your payment method before 2026-12-24, or your subscription ends and its instances are deleted. https://waapi.app/account/subscription\n```\n\n## Chat and contact IDs\n\n| Form | Addresses |\n|---|---|\n| `<number>@c.us` | a contact by phone number — country code and number, digits only (`491729682587@c.us`) |\n| `<lid>@lid` | the same contact by its Linked ID (LID), an identifier that does not reveal the phone number |\n| `<id>@g.us` | a group |\n| `<id>@newsletter` | a channel |\n\nIncoming messages and events can carry a contact's `@lid` form in `from`, `author` and participant lists —\nalso for contacts you know by phone number. Both forms address the same one-to-one chat: replying to the\n`from` you received reaches that person, whether it ends in `@c.us` or `@lid`. To map one form to the\nother, call `get-lid`; it resolves in both directions. Every `chatId`, `contactId` and `participant`\nparameter accepts the `@lid` form.",
+        "description": "WaAPI is a simple API gateway for sending messages.\n\n## Response envelopes\n\nEvery `/instances/{id}/client/action/*` call answers with two status fields:\n\n| Field | Answers |\n|---|---|\n| `status` | Did the request reach the instance? |\n| `data.status` | Did the instance carry the action out? **This is the authoritative one.** |\n\n```json\n{\n  \"status\": \"success\",\n  \"links\": { \"self\": \"https://waapi.app/api/v1/instances/123/client/action/send-message\" },\n  \"data\": {\n    \"status\": \"success\",\n    \"instanceId\": \"123\",\n    \"data\": { }\n  }\n}\n```\n\nA malformed input is **not** an HTTP error. It comes back as HTTP 200 with\n`status: success` and `data.status: error`, and nothing was sent:\n\n```json\n{\n  \"status\": \"success\",\n  \"data\": { \"status\": \"error\", \"message\": \"incorrect chatId format.\", \"explanation\": \"…\" }\n}\n```\n\nCheck `data.status` before treating any action as done.\n\n## When a send has no result\n\nA send can end without a result. `reason` says which case it is and whether you may send the message again:\n\n| HTTP | `reason` | Was it sent? | What to do |\n|---|---|---|---|\n| 429 | `send_queue_full`, `media_download_slow`, `send_paced`, `new_conversation_budget` | no | Send it again after the seconds in `Retry-After`. |\n| 500 | `send_in_progress` | perhaps | Look for the message first: a second send can deliver it twice. |\n\nWith `firedandforget: true` a send runs in the background and has more time. A refused one is repeated for you there, up\nto four attempts in total.\n\n## Billing notice\n\nWhile a payment for your subscription is open, every answer to an action on one of your instances\n(`/instances/{id}/client/action/*`) carries the response header `X-WaAPI-Billing-Notice`: one sentence with the amount,\nthe date and the page to pay on. Requests that reach no instance (401, 404, 429) do not. The body stays as it is, the action runs as usual, and the header is gone once the payment has arrived. Show it to whoever pays.\n\n```\nX-WaAPI-Billing-Notice: Your payment of USD 20.00 failed. Update your payment method before 2026-12-24, or your subscription ends and its instances are deleted. https://waapi.app/account/subscription\n```\n\n## Chat and contact IDs\n\n| Form | Addresses |\n|---|---|\n| `<number>@c.us` | a contact by phone number — country code and number, digits only (`491729682587@c.us`) |\n| `<lid>@lid` | the same contact by its Linked ID (LID), an identifier that does not reveal the phone number |\n| `<id>@g.us` | a group |\n| `<id>@newsletter` | a channel |\n\nIncoming messages and events can carry a contact's `@lid` form in `from`, `author` and participant lists —\nalso for contacts you know by phone number. Both forms address the same one-to-one chat: replying to the\n`from` you received reaches that person, whether it ends in `@c.us` or `@lid`. To map one form to the\nother, call `get-lid`; it resolves in both directions. Every `chatId`, `contactId` and `participant`\nparameter accepts the `@lid` form.",
         "version": "v1.7.0"
     },
     "servers": [
@@ -1347,7 +1347,7 @@
                 ],
                 "summary": "get async request status",
                 "operationId": "get-request-status",
-                "description": "Retrieve the status or result of an async request by its reference UUID. Results are cached for up to 5 minutes after processing. An asynchronous send refused by the send protection is attempted up to four times in total (three retries, each after the node's retryAfter); the last refusal is returned inside data with HTTP 200 and the same reason/retryAfter/message fields as the synchronous 429 body.",
+                "description": "Retrieve the status or result of an async request by its reference UUID. Results are cached for up to 5 minutes after processing. An asynchronous send that was not started (the 429 of the send actions) is attempted up to four times in total (three retries, each after its retryAfter); the last refusal is returned inside data with HTTP 200 and the same reason/retryAfter/message fields as the synchronous 429 body. A send whose result did not arrive in time is not repeated: data then has reason send_in_progress and the fields of the synchronous 500 body, and the message may already be delivered.",
                 "parameters": [
                     {
                         "name": "id",
@@ -1655,6 +1655,9 @@
                     },
                     "429": {
                         "$ref": "#/components/responses/sendProtectionRefused"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/sendInProgress"
                     }
                 }
             }
@@ -1907,6 +1910,9 @@
                     },
                     "429": {
                         "$ref": "#/components/responses/sendProtectionRefused"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/sendInProgress"
                     }
                 }
             }
@@ -2264,6 +2270,9 @@
                     },
                     "429": {
                         "$ref": "#/components/responses/sendProtectionRefused"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/sendInProgress"
                     }
                 }
             }
@@ -2489,6 +2498,9 @@
                     },
                     "429": {
                         "$ref": "#/components/responses/sendProtectionRefused"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/sendInProgress"
                     }
                 }
             }
@@ -4521,6 +4533,9 @@
                     },
                     "429": {
                         "description": "Too many requests — rate limit exceeded"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/sendInProgress"
                     }
                 }
             }
@@ -5784,6 +5799,9 @@
                     },
                     "429": {
                         "description": "Too many requests — rate limit exceeded"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/sendInProgress"
                     }
                 }
             }
@@ -6588,6 +6606,9 @@
                     },
                     "429": {
                         "description": "Too many requests — rate limit exceeded"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/sendInProgress"
                     }
                 }
             }
@@ -9656,6 +9677,7 @@
                                     },
                                     "pictureUrl": {
                                         "type": "string",
+                                        "description": "png or jpeg, max 25 MB",
                                         "example": "https://tmp.waapi.app/ce81b23e5ac34a428c79705a08ea9f51:waapi/static/logo.png"
                                     }
                                 }
@@ -12258,6 +12280,7 @@
                                     },
                                     "pictureUrl": {
                                         "type": "string",
+                                        "description": "An image, max 25 MB",
                                         "example": "https://tmp.waapi.app/ce81b23e5ac34a428c79705a08ea9f51:waapi/static/logo.png"
                                     }
                                 }
@@ -13791,6 +13814,9 @@
                     },
                     "429": {
                         "$ref": "#/components/responses/sendProtectionRefused"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/sendInProgress"
                     }
                 }
             }
@@ -15303,7 +15329,6 @@
                                 "properties": {
                                     "labelId": {
                                         "type": "integer",
-                                        "example": 1,
                                         "description": "ID of the label, from `get-labels`."
                                     },
                                     "name": {
@@ -15436,7 +15461,6 @@
                                 "properties": {
                                     "labelId": {
                                         "type": "integer",
-                                        "example": 1,
                                         "description": "ID of the label, from `get-labels`."
                                     }
                                 }
@@ -17423,6 +17447,9 @@
                     },
                     "429": {
                         "description": "Too many requests — rate limit exceeded"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/sendInProgress"
                     }
                 }
             }
@@ -22395,8 +22422,8 @@
                     },
                     "errorClass": {
                         "type": "string",
-                        "description": "Class of the error the action failed with. `TypeError`, `ReferenceError` and `ActionError` are internal errors (we are notified); `ServerStatusCodeError` means the messaging platform rejected the action; `RequestRefused` means the instance turned the request down, and `explanation` says why. Other values can appear. Absent when the instance refused the action without an error, for example invalid input or no permission for a group.",
-                        "example": "ServerStatusCodeError"
+                        "description": "Class of the error the action failed with. `TypeError`, `ReferenceError` and `ActionError` are internal errors (we are notified); `ServerStatusCodeError` means the messaging platform rejected the action; `InvalidInput` means a value in the request was refused before the action ran; `RequestRefused` means the instance turned the request down, and `explanation` says why. Other values can appear. Can be absent when the instance refused the action without an error, for example no permission for a group.",
+                        "example": "InvalidInput"
                     },
                     "instanceId": {
                         "type": [
@@ -22444,9 +22471,11 @@
                         "type": "string",
                         "enum": [
                             "send_paced",
-                            "new_conversation_budget"
+                            "new_conversation_budget",
+                            "send_queue_full",
+                            "media_download_slow"
                         ],
-                        "description": "send_paced: too many sends were waiting for this instance. new_conversation_budget: the hourly or daily limit for new conversations is reached."
+                        "description": "send_paced: too many sends were waiting for this instance. new_conversation_budget: the hourly or daily limit for new conversations is reached. send_queue_full: earlier sends of this instance would have taken longer than this request can wait for its answer. media_download_slow: your server did not deliver the file in time."
                     },
                     "retryAfter": {
                         "type": "integer",
@@ -22471,7 +22500,47 @@
                             },
                             "settings": {
                                 "type": "string",
-                                "description": "The instance page where the protection can be reviewed."
+                                "description": "The instance page where the protection can be reviewed. Only with send_paced and new_conversation_budget."
+                            }
+                        }
+                    }
+                }
+            },
+            "sendInProgress": {
+                "type": "object",
+                "required": [
+                    "status",
+                    "reason",
+                    "message"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "example": "error"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "send_in_progress"
+                        ]
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "The send was not confirmed in time. It may still be processed or already be delivered, so do not repeat it before you have checked."
+                    },
+                    "explanation": {
+                        "type": "string",
+                        "example": "The instance has received the send, but its result did not reach us. Sending it again right away can deliver it twice."
+                    },
+                    "next_steps": {
+                        "type": "string",
+                        "example": "Wait a minute, then look for the message in the chat with the action fetch-messages, or in your message_create webhook. Send it again only if it is not there."
+                    },
+                    "links": {
+                        "type": "object",
+                        "properties": {
+                            "self": {
+                                "type": "string"
                             }
                         }
                     }
@@ -22844,7 +22913,7 @@
         },
         "responses": {
             "sendProtectionRefused": {
-                "description": "Refused by the instance's send protection. Nothing was sent; retry after the given number of seconds. Integrations that already handle 429 need no change.",
+                "description": "The send was not started: the instance's send protection refused it, or it would have ended after this request had stopped waiting. Nothing was sent; retry after the given number of seconds. Integrations that already handle 429 need no change.",
                 "headers": {
                     "Retry-After": {
                         "schema": {
@@ -22857,6 +22926,16 @@
                     "application/json": {
                         "schema": {
                             "$ref": "#/components/schemas/sendProtectionRefused"
+                        }
+                    }
+                }
+            },
+            "sendInProgress": {
+                "description": "The instance has received the send, but its result did not arrive in time. The message may still be on its way or already be delivered: look for it before you send it again.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/sendInProgress"
                         }
                     }
                 }

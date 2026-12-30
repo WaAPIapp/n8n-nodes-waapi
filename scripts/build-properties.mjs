@@ -16,7 +16,7 @@ const SPEC = 'nodes/WaAPI/openapi.json';
 const OUT = 'nodes/WaAPI/properties.json';
 
 // The builder fills every field with the spec's example, and n8n sends what is
-// in a field it shows. For these fields the example is no good starting value.
+// in a field it shows. For this field the example is no good starting value.
 const mediaMessage = { resource: ['Message'], operation: ['Send Media Message'] };
 const overrides = [
 	{
@@ -26,13 +26,6 @@ const overrides = [
 		find: { name: 'mediaCaption', displayOptions: { show: mediaMessage } },
 		replace: { displayOptions: { show: mediaMessage, hide: { asVideoNote: [true] } } },
 	},
-	// The example is label 1, which most business accounts have: running the
-	// operation before choosing a label would rename or delete it. No label has
-	// the ID 0.
-	...['Update Label', 'Delete Label'].map((operation) => ({
-		find: { name: 'labelId', displayOptions: { show: { operation: [operation] } } },
-		replace: { default: 0 },
-	})),
 ];
 
 const doc = JSON.parse(readFileSync(SPEC, 'utf8'));

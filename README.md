@@ -118,8 +118,7 @@ Optional fields on the same operation:
 
 To send an image, PDF or audio instead, choose **Send Media Message** and
 provide either **Media Url** (a publicly reachable URL) or **Media Base 64**
-together with **Media Name**. The fields come filled with sample values: when
-you use a URL, empty **Media Base 64**, or the sample picture is sent instead.
+together with **Media Name**. If you fill in both, the Base64 content is sent.
 
 These switches change how the file arrives:
 

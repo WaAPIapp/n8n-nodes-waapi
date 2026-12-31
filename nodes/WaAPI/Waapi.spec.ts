@@ -222,8 +222,10 @@ describe('WaAPI node', () => {
 		it.each([
 			['a typed list', '[1, 2]', [1, 2]],
 			['a list over several lines', '[\n  1,\n  2\n]', [1, 2]],
+			['a list with blanks around it', '  [1, 2]  ', [1, 2]],
 			['an empty list, which removes them all', '[]', []],
 			['a list from an expression', '={{ $json.labels }}', ['3', '4']],
+			['an empty list from an expression', '={{ [] }}', []],
 			['JSON from an expression', '={{ JSON.stringify($json.labels) }}', ['3', '4']],
 			['a typed list with an expression inside', '=[{{ $json.labels[0] }}, 5]', [3, 5]],
 		])('sends %s', (_, labelIds, expected) => {
@@ -244,8 +246,24 @@ describe('WaAPI node', () => {
 			['missing brackets', '1, 2'],
 			['an expression without a result', '={{ $json.missing }}'],
 			['an expression that gives null', '={{ null }}'],
+			['an expression that gives an object', '={{ $json }}'],
 		])('stops at %s', (_, labelIds) => {
 			expect(change(labelIds).body).toThrow('Parsing failed');
+		});
+
+		// Valid JSON, so reading it raises no error, but no list. The API takes the first
+		// four for an empty one.
+		it.each([
+			['null', 'null'],
+			['an empty text', '""'],
+			['an empty object', '{}'],
+			['an empty field turned into JSON', '={{ JSON.stringify($json.labels) }}'],
+			['an object around the list', '{"labelIds": [1, 2]}'],
+			['a text around the list', '"[1, 2]"'],
+			['a single number', '123'],
+			['a number from an expression', '={{ 3 }}'],
+		])('stops at %s, which is no list', (_, labelIds) => {
+			expect(change(labelIds, { labels: null }).body).toThrow('Parsing failed');
 		});
 	});
 

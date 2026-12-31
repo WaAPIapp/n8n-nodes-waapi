@@ -10551,7 +10551,7 @@
     "routing": {
       "request": {
         "body": {
-          "labelIds": "={{ Array.isArray($value) ? $value : String($value ?? \"\").parseJson() }}"
+          "labelIds": "={{ Array.isArray($value) ? $value : (String($value ?? \"\").trim().startsWith(\"[\") ? String($value) : \"\").parseJson() }}"
         }
       }
     },

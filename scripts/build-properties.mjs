@@ -55,10 +55,12 @@ const overrides = [
 	},
 	{ find: field(mediaMessage, 'replyToMessageId'), replace: { default: '' } },
 	{
-		// If the list is missing from the request, the API removes every label of the
-		// chat. So n8n has to ask for it, which it does only for a text field, and an
-		// unreadable list has to stop the workflow: n8n swallows the error of JSON.parse
-		// and leaves the field out, but not the one of its own parseJson.
+		// Without a list in the request, the API removes every label of the chat, and
+		// null, "" and {} count as none. So n8n has to ask for the list, which it does
+		// only for a text field, and whatever is no list has to stop the workflow. Text
+		// that does not start with [ is emptied for that, because parseJson fails on an
+		// empty text. JSON.parse would not do: n8n swallows its error and leaves the
+		// field out.
 		find: field(chatLabels, 'labelIds'),
 		replace: {
 			type: 'string',
@@ -72,7 +74,8 @@ const overrides = [
 			routing: {
 				request: {
 					body: {
-						labelIds: '={{ Array.isArray($value) ? $value : String($value ?? "").parseJson() }}',
+						labelIds:
+							'={{ Array.isArray($value) ? $value : (String($value ?? "").trim().startsWith("[") ? String($value) : "").parseJson() }}',
 					},
 				},
 			},

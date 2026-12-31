@@ -15,8 +15,21 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const SPEC = 'nodes/WaAPI/openapi.json';
 const OUT = 'nodes/WaAPI/properties.json';
 
+// The builder fills every field with the spec's example, and n8n sends what is
+// in a field it shows. For this field the example is no good starting value.
+const mediaMessage = { resource: ['Message'], operation: ['Send Media Message'] };
+const overrides = [
+	{
+		// The API refuses a caption on a round video. With the example text in it,
+		// the option would fail until the user empties the field; hidden, it is
+		// not sent.
+		find: { name: 'mediaCaption', displayOptions: { show: mediaMessage } },
+		replace: { displayOptions: { show: mediaMessage, hide: { asVideoNote: [true] } } },
+	},
+];
+
 const doc = JSON.parse(readFileSync(SPEC, 'utf8'));
-const properties = new N8NPropertiesBuilder(doc, {}).build();
+const properties = new N8NPropertiesBuilder(doc, {}).build(overrides);
 
 if (!Array.isArray(properties) || properties.length === 0) {
 	throw new Error(`Refusing to write ${OUT}: the builder produced nothing.`);

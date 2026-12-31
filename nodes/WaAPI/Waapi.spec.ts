@@ -1,3 +1,4 @@
+import { NodeHelpers } from 'n8n-workflow';
 import { Waapi } from './Waapi.node';
 
 // The properties are generated at build time and imported as JSON, which is a
@@ -12,6 +13,12 @@ import { Waapi } from './Waapi.node';
 describe('WaAPI node', () => {
 	const description = new Waapi().description;
 	const properties = description.properties;
+	const field = (operation: string, name: string) =>
+		properties.find(
+			(p) =>
+				p.name === name &&
+				(p.displayOptions?.show?.operation as string[] | undefined)?.includes(operation),
+		);
 
 	it('exposes its properties as an array', () => {
 		expect(Array.isArray(properties)).toBe(true);
@@ -45,6 +52,56 @@ describe('WaAPI node', () => {
 		expect(operations).toContain('Create Webhook Subscription');
 		expect(operations).toContain('List Webhook Subscriptions');
 		expect(operations).toContain('Delete Webhook Subscription');
+	});
+
+	it('offers to create, rename and delete labels', () => {
+		const operations = properties
+			.filter((p) => p.name === 'operation' && p.displayOptions?.show?.resource?.includes('Label'))
+			.flatMap((p) => (p.options ?? []).map((o) => (o as { value: string }).value));
+
+		expect(operations).toContain('Create Label');
+		expect(operations).toContain('Update Label');
+		expect(operations).toContain('Delete Label');
+		expect(field('Create Label', 'name')).toMatchObject({ type: 'string', required: true });
+		expect(field('Update Label', 'name')).toMatchObject({ type: 'string', required: true });
+	});
+
+	// The builder fills a field with the example from the spec, and the spec gives none
+	// here on purpose: it could be the ID of a real label, and running the operation
+	// before choosing one would rename or delete that label. No label has the ID 0, so
+	// the API refuses it.
+	it.each(['Update Label', 'Delete Label'])('%s comes without a label chosen', (operation) => {
+		expect(field(operation, 'labelId')).toMatchObject({ type: 'number', required: true, default: 0 });
+	});
+
+	it.each(['asGif', 'asVideoNote', 'asViewOnce', 'asHd'])(
+		'offers %s for a media message, switched off',
+		(name) => {
+			expect(field('Send Media Message', name)).toMatchObject({
+				type: 'boolean',
+				default: false,
+				routing: { request: { body: { [name]: '={{ $value }}' } } },
+			});
+		},
+	);
+
+	// The API refuses a caption on a round video, and the caption field comes filled
+	// with the example from the spec. n8n sends the fields it shows, so with the field
+	// still there the option would fail until the user empties it.
+	it('takes the caption away when the video is sent as a round one', () => {
+		const caption = field('Send Media Message', 'mediaCaption');
+		expect(caption).toBeDefined();
+		const isShown = (values: { [name: string]: boolean }) =>
+			NodeHelpers.displayParameter(
+				{ resource: 'Message', operation: 'Send Media Message', ...values },
+				caption!,
+				{ typeVersion: 1 },
+				description,
+			);
+
+		expect(isShown({ asVideoNote: false })).toBe(true);
+		expect(isShown({ asVideoNote: true })).toBe(false);
+		expect(isShown({ asVideoNote: false, asGif: true })).toBe(true);
 	});
 
 	it('points at the production API', () => {
